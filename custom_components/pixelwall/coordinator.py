@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import PixelwallAuthError, PixelwallClient, PixelwallError
+from .api import PixelwallAuthError, PixelwallBusyError, PixelwallClient, PixelwallError
 from .const import DOMAIN, SCAN_INTERVAL
 from .pages import PageManager
 
@@ -34,6 +34,11 @@ class PixelwallCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return await self.client.state()
         except PixelwallAuthError as err:
             raise ConfigEntryAuthFailed("De koppelsleutel klopt niet meer") from err
+        except PixelwallBusyError as err:
+            # Short of memory for a moment: the last state stands, the next poll comes in 10 s.
+            if self.data is not None:
+                return self.data
+            raise UpdateFailed(str(err)) from err
         except PixelwallError as err:
             raise UpdateFailed(str(err)) from err
 

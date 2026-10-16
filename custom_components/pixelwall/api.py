@@ -37,6 +37,10 @@ class PixelwallAuthError(PixelwallError):
     """The key was rejected (regenerated in the dashboard?)."""
 
 
+class PixelwallBusyError(PixelwallError):
+    """The screen is short of memory for a moment (just started, firmware 0.13.10+): ask again later."""
+
+
 def normalize_host(text: str) -> str | None:
     """What someone typed as the screen's address → host[:port], or None if it is anything else.
 
@@ -154,6 +158,8 @@ class PixelwallClient:
                 data = jsonlib.loads(body) if body.strip() else {}
                 if resp.status >= 400:
                     error = data.get("error") if isinstance(data, dict) else None
+                    if resp.status == 503 and error == "busy":
+                        raise PixelwallBusyError(f"{self.host}: busy")
                     raise PixelwallError(error[:100] if isinstance(error, str) else f"HTTP {resp.status}")
                 return clean(data)
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:

@@ -129,3 +129,15 @@ async def test_regenerated_key_starts_reauth(hass: HomeAssistant, aioclient_mock
 
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert any(flow["context"]["source"] == "reauth" for flow in hass.config_entries.flow.async_progress())
+
+
+async def test_a_busy_screen_keeps_the_last_state(hass: HomeAssistant, aioclient_mock, entry) -> None:
+    """Firmware 0.13.10+ answers 503 "busy" when short of memory: entities stay as they were."""
+    await setup(hass, aioclient_mock, entry)
+    coordinator = entry.runtime_data
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"http://{HOST}/api/state", status=503, json={"error": "busy"})
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert coordinator.last_update_success
+    assert hass.states.get("light.woonkamer").state == "on"
