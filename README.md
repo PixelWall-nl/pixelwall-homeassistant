@@ -44,7 +44,7 @@ Kan het scherm pixelwall.nl even niet bereiken, dan tekent het de melding zelf (
 ## Eigen pagina's
 
 Met **`pixelwall.set_page`** zet je je eigen gegevens op het scherm. Een pagina draait mee in de
-rotatie (als de app *Home Assistant*) en heeft één van vijf indelingen:
+rotatie (als de app *Home Assistant*) en heeft één van zes indelingen:
 
 | `layout` | Wat |
 |---|---|
@@ -53,6 +53,7 @@ rotatie (als de app *Home Assistant*) en heeft één van vijf indelingen:
 | `list` | regels "label … waarde", bijvoorbeeld een afvalkalender |
 | `gauge` | één waarde met een balk tussen `min` en `max` (accu, regenton, CO2) |
 | `chart` | grafiek van de laatste waarden van het eerste item |
+| `media` | nu speelt: hoesje, titel, artiest en voortgang van een mediaspeler (zie [Nu speelt](#nu-speelt-spotify-sonos-)) |
 
 ```yaml
 action: pixelwall.set_page
@@ -98,6 +99,38 @@ data:
 Een pagina weghalen: **`pixelwall.delete_page`** met `page`. Per scherm passen 8 pagina's.
 Pagina's en lokale waarden hebben firmware 0.13.2 of nieuwer nodig.
 
+## Nu speelt (Spotify, Sonos, …)
+
+Met de indeling **`media`** toont het scherm wat een mediaspeler in Home Assistant speelt: hoesje,
+titel, artiest, voortgang en album. Dit werkt met elke `media_player`, zoals Spotify, Sonos, Google
+Cast, Apple TV en Music Assistant.
+
+```yaml
+action: pixelwall.set_page
+data:
+  device_id: 1234abcd…
+  page: nu_speelt
+  layout: media
+  items:                          # één of meer mediaspelers (maximaal 6)
+    - entity: media_player.spotify_robin
+    - entity: media_player.woonkamer
+```
+
+- Van de spelers in `items` komt de eerste die **speelt** in beeld. Speelt er geen enkele, dan de
+  eerste die gepauzeerd is: het hoesje is dan gedimd, en na 10 minuten pauze verdwijnt de pagina.
+- Speelt er niets, dan slaat de pagina zijn beurt in de rotatie over. Je andere pagina's draaien
+  gewoon door.
+- Een nieuw nummer, pauzeren of doorspoelen gaat binnen een seconde naar het scherm. De
+  voortgangsbalk loopt vanzelf door.
+- Met `title` vervang je het kopje "NU SPEELT" door je eigen tekst.
+
+Het hoesje haalt Home Assistant zelf op bij de speler, dus ook een hoesje dat alleen in je eigen
+netwerk staat (Sonos). Home Assistant verkleint het tot 30×30 pixels met weinig kleuren. Het
+scherm geeft titel, artiest, album, de naam van de speler, de voortgang en dat kleine hoesje
+door aan pixelwall.nl, dat het beeld tekent. pixelwall.nl haalt zelf niets op uit je netwerk.
+Passen lange titels en het hoesje samen niet in één bericht aan het scherm (1600 bytes), dan
+worden de teksten eerst ingekort. Past het hoesje dan nog niet, dan blijft het weg.
+
 ## Installatie
 
 1. Het scherm moet firmware **0.9.0** of nieuwer hebben (werkt zichzelf automatisch bij).
@@ -129,7 +162,7 @@ De integratie gebruikt de API op het scherm zelf; die kun je ook direct aanroepe
 | `POST /api/show` `{"app": "weather"}` | app tonen |
 | `POST /api/enable` `{"app": "weather", "enabled": false}` | app uit (of weer in) de rotatie |
 | `POST /api/update` | nu naar een firmware-update zoeken en installeren |
-| `POST /api/page` `{page, title, layout, items}` | pagina instellen (`{page, delete: true}` haalt hem weg) |
+| `POST /api/page` `{page, title, layout, items}` | pagina instellen (`{page, delete: true}` haalt hem weg); `layout: media` met `items: []` en `media: {state, title, artist, album, player, duration, position, cover}` (cover: base64-PNG van max. 64×64) |
 | `POST /api/values` `{page, values: {key: tekst}}` | waarden van een pagina, direct in beeld |
 | `POST /api/notify` `{"title", "message", "icon", "color", "duration"}` | melding |
 

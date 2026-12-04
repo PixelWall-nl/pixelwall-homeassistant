@@ -87,6 +87,9 @@
   "exceptions": {
     "unknown_device": {
       "message": "Dat apparaat is geen gekoppelde Pixelwall."
+    },
+    "media_needs_player": {
+      "message": "Op een media-pagina (nu speelt) passen alleen media_player-entiteiten."
     }
   },
   "selector": {
@@ -115,7 +118,8 @@
         "value": "Eén waarde",
         "list": "Lijst",
         "gauge": "Meter",
-        "chart": "Grafiek"
+        "chart": "Grafiek",
+        "media": "Nu speelt"
       }
     }
   },
@@ -164,7 +168,7 @@
         },
         "layout": {
           "name": "Indeling",
-          "description": "grid (tegels), value (één grote waarde), list (regels), gauge (balk tussen min en max) of chart (grafiek van het eerste item)."
+          "description": "grid (tegels), value (één grote waarde), list (regels), gauge (balk tussen min en max), chart (grafiek van het eerste item) of media (nu speelt: titel, artiest, hoesje en voortgang van de eerste mediaspeler die speelt)."
         },
         "title": {
           "name": "Titel",

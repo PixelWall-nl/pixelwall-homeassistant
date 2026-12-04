@@ -71,6 +71,7 @@ set_page:
             - list
             - gauge
             - chart
+            - media
     title:
       example: Thuis
       selector:

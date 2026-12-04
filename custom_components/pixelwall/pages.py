@@ -7,6 +7,9 @@ entity goes to the screen as a value (POST /api/values); the screen fills it in 
 waiting for pixelwall.nl, and then forwards it there too so the server's copy stays current. So
 page designs and the values on them (entity states included) do reach pixelwall.nl.
 Pages are kept per screen in .storage, so tracking resumes after a restart.
+
+The "media" layout (now playing) works differently: see media.py. It follows media players and
+sends the whole page again when the song, the player's state or its position (a seek) changes.
 """
 from __future__ import annotations
 
@@ -15,16 +18,29 @@ import logging
 import re
 from typing import Any
 
-from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
+    STATE_PAUSED,
+    STATE_PLAYING,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
+from homeassistant.core import (
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 
+from . import media
 from .api import PixelwallClient, PixelwallError
 
 _LOGGER = logging.getLogger(__name__)
 
-LAYOUTS = ["grid", "value", "list", "gauge", "chart"]
+LAYOUTS = ["grid", "value", "list", "gauge", "chart", media.LAYOUT]
 MAX_ITEMS = 6
 # Values of one page are sent at most this often (a power sensor may update every second).
 SEND_DELAY = 1.0
@@ -54,12 +70,15 @@ class PageManager:
         self.pages: dict[str, dict[str, Any]] = {}
         self._unsub = None
         self._pending: dict[str, asyncio.TimerHandle] = {}
+        # Media pages: what was last sent (to skip repeats) and the last cover fetched, per page.
+        self._sent: dict[str, tuple] = {}
+        self._covers: dict[str, tuple[tuple, bytes | None]] = {}
 
     async def async_load(self) -> None:
         self.pages = (await self._store.async_load() or {}).get("pages", {})
         self._track()
         for page in list(self.pages):   # the screen may have missed changes while we were down
-            await self._send_values(page)
+            await self._refresh(page)
 
     @callback
     def async_unload(self) -> None:
@@ -73,6 +92,12 @@ class PageManager:
     async def set_page(self, page: str, layout: str, title: str | None, items: list[dict[str, Any]]) -> None:
         name = slug(page, 32)
         items = [{**item, "key": item_key(item, i)} for i, item in enumerate(items[:MAX_ITEMS])]
+        if layout == media.LAYOUT:
+            items = [{"key": item["key"], "entity": item["entity"]} for item in items]
+            await self.client.page(await self._media_page(name, title, items))
+            self.pages[name] = {"layout": layout, "title": title, "items": items}
+            await self._save()
+            return
         await self.client.page({
             "page": name,
             "title": title or "",
@@ -86,6 +111,8 @@ class PageManager:
         name = slug(page, 32)
         await self.client.page({"page": name, "delete": True})
         self.pages.pop(name, None)
+        self._sent.pop(name, None)
+        self._covers.pop(name, None)
         await self._save()
 
     async def set_values(self, page: str, values: dict[str, Any]) -> None:
@@ -140,18 +167,67 @@ class PageManager:
         for name, page in self.pages.items():
             if any(item.get("entity") == entity for item in page["items"]) and name not in self._pending:
                 self._pending[name] = self.hass.loop.call_later(
-                    SEND_DELAY, lambda name=name: self.hass.async_create_task(self._send_values(name))
+                    SEND_DELAY, lambda name=name: self.hass.async_create_task(self._refresh(name))
                 )
 
-    async def _send_values(self, name: str) -> None:
+    async def _refresh(self, name: str) -> None:
+        """Brings the screen up to date for one page: its values, or for a media page the whole page."""
         self._pending.pop(name, None)
         page = self.pages.get(name)
         if not page:
             return
+        if page["layout"] == media.LAYOUT:
+            await self._send_media(name, page)
+        else:
+            await self._send_values(name, page)
+
+    async def _send_values(self, name: str, page: dict[str, Any]) -> None:
         try:
             await self.client.values(name, {item["key"]: self._text(item) for item in page["items"]})
         except PixelwallError as err:
             _LOGGER.debug("Pixelwall page %s: %s", name, err)
+
+    async def _send_media(self, name: str, page: dict[str, Any]) -> None:
+        """The page again, but only when something on it changed (a new song, pause, a seek)."""
+        state = media.pick_player(self.hass, [item["entity"] for item in page["items"]])
+        sent = self._sent.get(name)
+        if sent is not None and sent[0] == media.signature(state) and not self._seeked(state, sent):
+            return
+        try:
+            await self.client.page(await self._media_page(name, page.get("title"), page["items"], state))
+        except PixelwallError as err:
+            self._sent.pop(name, None)   # try again with the next change
+            _LOGGER.debug("Pixelwall page %s: %s", name, err)
+
+    def _seeked(self, state: State | None, sent: tuple) -> bool:
+        """Whether the player is now somewhere else than the last page said it would be."""
+        if state is None or (now := media.position_now(state)) is None or sent[1] is None:
+            return False
+        position, at = sent[1]
+        expected = position + (self.hass.loop.time() - at if state.state == STATE_PLAYING else 0)
+        return abs(now - expected) > media.SEEK_SECONDS
+
+    async def _media_page(self, name: str, title: str | None, items: list[dict[str, Any]],
+                          state: State | None = None) -> dict[str, Any]:
+        state = state or media.pick_player(self.hass, [item["entity"] for item in items])
+        base = {"page": name, "title": title or "", "layout": media.LAYOUT, "items": []}
+        cover = await self._cover(name, state)
+        payload = await self.hass.async_add_executor_job(media.fit_payload, base, state, cover)
+        position = payload["media"].get("position")
+        self._sent[name] = (media.signature(state), (position, self.hass.loop.time()) if position is not None else None)
+        return payload
+
+    async def _cover(self, name: str, state: State | None) -> bytes | None:
+        """The player's cover, fetched once per picture (the picture's URL changes with the song)."""
+        if state is None or state.state not in (STATE_PLAYING, STATE_PAUSED):
+            return None
+        key = (state.entity_id, state.attributes.get("entity_picture"))
+        cached = self._covers.get(name)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        cover = await media.fetch_cover(self.hass, state)
+        self._covers[name] = (key, cover)
+        return cover
 
     async def _save(self) -> None:
         await self._store.async_save({"pages": self.pages})

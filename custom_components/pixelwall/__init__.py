@@ -31,6 +31,8 @@ from .const import (
     SERVICE_SHOW_MESSAGE,
 )
 from .coordinator import PixelwallConfigEntry, PixelwallCoordinator
+from .media import LAYOUT as MEDIA_LAYOUT
+from .media import is_media_entity
 from .pages import LAYOUTS, MAX_ITEMS, page_store
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.LIGHT, Platform.NOTIFY, Platform.SELECT, Platform.SENSOR, Platform.SWITCH, Platform.UPDATE]
@@ -133,6 +135,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             )
 
     async def set_page(call: ServiceCall) -> None:
+        if call.data[ATTR_LAYOUT] == MEDIA_LAYOUT and not all(is_media_entity(item.get("entity", "")) for item in call.data[ATTR_ITEMS]):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="media_needs_player")
         for coordinator in _coordinators(hass, call):
             await coordinator.run(coordinator.pages.set_page(call.data[ATTR_PAGE], call.data[ATTR_LAYOUT], call.data.get(ATTR_TITLE), call.data[ATTR_ITEMS]))
 

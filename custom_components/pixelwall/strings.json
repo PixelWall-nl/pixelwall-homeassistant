@@ -87,6 +87,9 @@
   "exceptions": {
     "unknown_device": {
       "message": "That device is not a linked Pixelwall."
+    },
+    "media_needs_player": {
+      "message": "A media (now playing) page only takes media_player entities."
     }
   },
   "selector": {
@@ -115,7 +118,8 @@
         "value": "One value",
         "list": "List",
         "gauge": "Gauge",
-        "chart": "Chart"
+        "chart": "Chart",
+        "media": "Now playing"
       }
     }
   },
@@ -164,7 +168,7 @@
         },
         "layout": {
           "name": "Layout",
-          "description": "grid (tiles), value (one big value), list (rows), gauge (bar between min and max) or chart (graph of the first item)."
+          "description": "grid (tiles), value (one big value), list (rows), gauge (bar between min and max), chart (graph of the first item) or media (now playing: title, artist, cover and progress of the first media player that plays)."
         },
         "title": {
           "name": "Title",
