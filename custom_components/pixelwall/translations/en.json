@@ -76,6 +76,9 @@
     "switch": {
       "rotation": {
         "name": "{app} in rotation"
+      },
+      "rotate": {
+        "name": "Rotation"
       }
     },
     "update": {
@@ -90,6 +93,12 @@
     },
     "media_needs_player": {
       "message": "A media (now playing) page only takes media_player entities."
+    },
+    "unknown_page": {
+      "message": "Home Assistant has no page \"{page}\" for this Pixelwall: make it with pixelwall.set_page first."
+    },
+    "firmware_too_old": {
+      "message": "Showing one page needs Pixelwall firmware {version} or newer; the screen updates itself within a few minutes."
     }
   },
   "selector": {
@@ -209,6 +218,24 @@
         "values": {
           "name": "Values",
           "description": "Text per item key, e.g. gft: tomorrow."
+        }
+      }
+    },
+    "show_page": {
+      "name": "Show page",
+      "description": "Shows one of the pages Home Assistant made (set_page) on the Pixelwall now, instead of all of them in turn. Turn the Rotation switch off to keep it there.",
+      "fields": {
+        "device_id": {
+          "name": "Screen",
+          "description": "The Pixelwall(s) to show it on."
+        },
+        "page": {
+          "name": "Page",
+          "description": "Name of the page, as given to set_page."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Seconds on screen (default: as set for the Home Assistant app). While the rotation is off it stays until the rotation runs again."
         }
       }
     }

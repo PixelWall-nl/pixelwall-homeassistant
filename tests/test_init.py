@@ -10,10 +10,11 @@ from custom_components.pixelwall.const import DOMAIN
 from .conftest import HOST, STATE
 
 
-async def setup(hass: HomeAssistant, aioclient_mock, entry) -> None:
-    for path in ("brightness", "power", "next", "previous", "auto", "show", "enable", "update", "notify", "page", "values"):
-        aioclient_mock.post(f"http://{HOST}/api/{path}", json=STATE)
-    aioclient_mock.get(f"http://{HOST}/api/state", json=STATE)
+async def setup(hass: HomeAssistant, aioclient_mock, entry, state: dict | None = None) -> None:
+    state = state or STATE
+    for path in ("brightness", "power", "next", "previous", "auto", "show", "enable", "rotation", "update", "notify", "page", "values"):
+        aioclient_mock.post(f"http://{HOST}/api/{path}", json=state)
+    aioclient_mock.get(f"http://{HOST}/api/state", json=state)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -68,6 +69,36 @@ async def test_rotation_switches(hass: HomeAssistant, aioclient_mock, entry) -> 
     await hass.async_block_till_done()
     assert hass.states.get("switch.woonkamer_qmusic_in_rotation").state == "on"
     assert hass.states.get("switch.woonkamer_vluchten_in_rotation").state == "unavailable"
+
+
+async def test_rotation_switch_pauses_and_resumes(hass: HomeAssistant, aioclient_mock, entry) -> None:
+    """Firmware 0.13.19+ reports "rotation": one switch to keep the screen on what it shows."""
+    await setup(hass, aioclient_mock, entry, {**STATE, "firmware": "0.13.19", "rotation": True})
+    assert hass.states.get("switch.woonkamer_rotation").state == "on"
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.woonkamer_rotation"}, blocking=True)
+    assert calls(aioclient_mock, "rotation")[-1][2] == {"enabled": False}
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.woonkamer_rotation"}, blocking=True)
+    assert calls(aioclient_mock, "rotation")[-1][2] == {"enabled": True}
+
+    # Paused elsewhere (another automation, the screen's own page): the switch follows the next poll.
+    coordinator = entry.runtime_data
+    coordinator.async_set_updated_data({**coordinator.data, "rotation": False})
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.woonkamer_rotation").state == "off"
+    coordinator.async_set_updated_data({**coordinator.data, "rotation": "nonsense"})
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.woonkamer_rotation").state == "unknown", "not a bool: not guessed"
+    assert len(hass.states.async_entity_ids("switch")) == 4, "three apps and the rotation, each once"
+
+
+async def test_rotation_switch_appears_after_a_firmware_update(hass: HomeAssistant, aioclient_mock, entry) -> None:
+    await setup(hass, aioclient_mock, entry)
+    assert hass.states.get("switch.woonkamer_rotation") is None, "firmware before 0.13.19 can't pause"
+    coordinator = entry.runtime_data
+    coordinator.async_set_updated_data({**coordinator.data, "firmware": "0.13.19", "rotation": False})
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.woonkamer_rotation").state == "off"
 
 
 async def test_firmware_update_entity(hass: HomeAssistant, aioclient_mock, entry) -> None:

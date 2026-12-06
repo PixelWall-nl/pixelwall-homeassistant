@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import voluptuous as vol
+from awesomeversion import AwesomeVersion, AwesomeVersionException
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, Platform
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -25,15 +26,18 @@ from .const import (
     ATTR_VALUES,
     CONF_KEY,
     DOMAIN,
+    MAX_SHOW_SECONDS,
+    MIN_FIRMWARE_SHOW_PAGE,
     SERVICE_DELETE_PAGE,
     SERVICE_SET_PAGE,
     SERVICE_SET_VALUES,
     SERVICE_SHOW_MESSAGE,
+    SERVICE_SHOW_PAGE,
 )
 from .coordinator import PixelwallConfigEntry, PixelwallCoordinator
 from .media import LAYOUT as MEDIA_LAYOUT
 from .media import is_media_entity
-from .pages import LAYOUTS, MAX_ITEMS, page_store
+from .pages import LAYOUTS, MAX_ITEMS, page_store, slug
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.LIGHT, Platform.NOTIFY, Platform.SELECT, Platform.SENSOR, Platform.SWITCH, Platform.UPDATE]
 
@@ -104,6 +108,24 @@ SET_VALUES_SCHEMA = vol.Schema(
     }
 )
 
+SHOW_PAGE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_DEVICE_ID): DEVICES,
+        vol.Required(ATTR_PAGE): PAGE,
+        vol.Optional(ATTR_DURATION): vol.All(vol.Coerce(int), vol.Range(min=10, max=MAX_SHOW_SECONDS)),
+    }
+)
+
+# The app on the screen that shows Home Assistant's pages.
+HOME_ASSISTANT_APP = "homeassistant"
+
+
+def _supports_show_page(firmware: object) -> bool:
+    try:
+        return isinstance(firmware, str) and AwesomeVersion(firmware) >= AwesomeVersion(MIN_FIRMWARE_SHOW_PAGE)
+    except AwesomeVersionException:
+        return False
+
 
 def _coordinators(hass: HomeAssistant, call: ServiceCall) -> list[PixelwallCoordinator]:
     """The screens a service call names (device_id)."""
@@ -148,10 +170,23 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         for coordinator in _coordinators(hass, call):
             await coordinator.run(coordinator.pages.set_values(call.data[ATTR_PAGE], call.data[ATTR_VALUES]))
 
+    async def show_page(call: ServiceCall) -> None:
+        name = slug(call.data[ATTR_PAGE], 32)
+        coordinators = _coordinators(hass, call)
+        # Checked for every screen first, so a mistake doesn't leave one screen switched and the next not.
+        for coordinator in coordinators:
+            if name not in coordinator.pages.pages:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_page", translation_placeholders={"page": name})
+            if not _supports_show_page((coordinator.data or {}).get("firmware")):
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="firmware_too_old", translation_placeholders={"version": MIN_FIRMWARE_SHOW_PAGE})
+        for coordinator in coordinators:
+            await coordinator.run(coordinator.client.show(HOME_ASSISTANT_APP, page=name, seconds=call.data.get(ATTR_DURATION)))
+
     hass.services.async_register(DOMAIN, SERVICE_SHOW_MESSAGE, show_message, schema=SHOW_MESSAGE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SET_PAGE, set_page, schema=SET_PAGE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_DELETE_PAGE, delete_page, schema=DELETE_PAGE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SET_VALUES, set_values, schema=SET_VALUES_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_SHOW_PAGE, show_page, schema=SHOW_PAGE_SCHEMA)
     return True
 
 

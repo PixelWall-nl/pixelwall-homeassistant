@@ -6,13 +6,14 @@ from datetime import timedelta
 import pytest
 import voluptuous as vol
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.pixelwall.const import DOMAIN
 
-from .conftest import HOST
+from .conftest import HOST, STATE
 from .test_init import calls, setup
 
 
@@ -107,3 +108,31 @@ async def test_pages_go_when_the_screen_is_removed(hass: HomeAssistant, aioclien
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert f"pixelwall.pages.{entry.entry_id}" not in hass_storage
+
+
+async def test_show_page_shows_one_page(hass: HomeAssistant, aioclient_mock, entry) -> None:
+    await setup(hass, aioclient_mock, entry, {**STATE, "firmware": "0.13.19", "rotation": True})
+    device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
+    for page in ("Thuis", "Energie"):
+        await hass.services.async_call(DOMAIN, "set_page", {"device_id": device.id, "page": page, "items": [{"value": "1"}]}, blocking=True)
+
+    await hass.services.async_call(DOMAIN, "show_page", {"device_id": device.id, "page": "Energie"}, blocking=True)
+    assert calls(aioclient_mock, "show")[-1][2] == {"app": "homeassistant", "page": "energie"}, "the same slug as set_page"
+    await hass.services.async_call(DOMAIN, "show_page", {"device_id": device.id, "page": "thuis", "duration": 300}, blocking=True)
+    assert calls(aioclient_mock, "show")[-1][2] == {"app": "homeassistant", "page": "thuis", "seconds": 300}
+
+    shown = len(calls(aioclient_mock, "show"))
+    with pytest.raises(ServiceValidationError, match="afval"):
+        await hass.services.async_call(DOMAIN, "show_page", {"device_id": device.id, "page": "afval"}, blocking=True)
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(DOMAIN, "show_page", {"device_id": device.id, "page": "thuis", "duration": 5}, blocking=True)
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(DOMAIN, "show_page", {"device_id": device.id, "page": "thuis", "duration": 86401}, blocking=True)
+
+    # Older firmware would show all pages instead of the one asked for: refused with a clear reason.
+    coordinator = entry.runtime_data
+    for old in ("0.13.18", "0.13.0-beta.7", "nonsense"):
+        coordinator.async_set_updated_data({**coordinator.data, "firmware": old})
+        with pytest.raises(ServiceValidationError, match="0.13.19"):
+            await hass.services.async_call(DOMAIN, "show_page", {"device_id": device.id, "page": "thuis"}, blocking=True)
+    assert len(calls(aioclient_mock, "show")) == shown, "nothing sent for a refused call"

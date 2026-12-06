@@ -20,7 +20,7 @@ MAX_RESPONSE = 64 * 1024
 STATE_FIELDS: dict[str, type] = {
     "id": str, "name": str, "model": str, "firmware": str, "latest": str, "power": str, "scene": str,
     "app": str, "ip": str, "proof": str, "brightness": int, "rssi": int, "update_percent": int,
-    "updating": bool, "online": bool, "linked": bool,
+    "updating": bool, "online": bool, "linked": bool, "rotation": bool,
 }
 APP_FIELDS: dict[str, type] = {"key": str, "name": str, "enabled": bool}
 
@@ -114,8 +114,19 @@ class PixelwallClient:
         """next, previous or auto (back to the brightness schedule)."""
         return await self._request("POST", f"/api/{action}")
 
-    async def show(self, app: str) -> dict[str, Any]:
-        return await self._request("POST", "/api/show", json={"app": app})
+    async def show(self, app: str, page: str | None = None, seconds: int | None = None) -> dict[str, Any]:
+        """Show an app now; with a page only that page of it, and with seconds for that long
+        instead of the app's duration (page and seconds: firmware 0.13.19+)."""
+        body: dict[str, Any] = {"app": app}
+        if page:
+            body["page"] = page
+        if seconds:
+            body["seconds"] = seconds
+        return await self._request("POST", "/api/show", json=body)
+
+    async def rotation(self, enabled: bool) -> dict[str, Any]:
+        """Pause the rotation (the screen keeps what it shows) or let it run again (firmware 0.13.19+)."""
+        return await self._request("POST", "/api/rotation", json={"enabled": enabled})
 
     async def enable(self, app: str, enabled: bool) -> dict[str, Any]:
         """Takes an app into or out of the rotation (firmware 0.13.0-beta.7+)."""

@@ -76,6 +76,9 @@
     "switch": {
       "rotation": {
         "name": "{app} in rotatie"
+      },
+      "rotate": {
+        "name": "Rotatie"
       }
     },
     "update": {
@@ -90,6 +93,12 @@
     },
     "media_needs_player": {
       "message": "Op een media-pagina (nu speelt) passen alleen media_player-entiteiten."
+    },
+    "unknown_page": {
+      "message": "Home Assistant heeft geen pagina \"{page}\" voor deze Pixelwall: maak hem eerst met pixelwall.set_page."
+    },
+    "firmware_too_old": {
+      "message": "Eén pagina tonen kan vanaf Pixelwall-firmware {version}; het scherm werkt zichzelf binnen een paar minuten bij."
     }
   },
   "selector": {
@@ -209,6 +218,24 @@
         "values": {
           "name": "Waarden",
           "description": "Per item-key de tekst, bijvoorbeeld gft: morgen."
+        }
+      }
+    },
+    "show_page": {
+      "name": "Pagina tonen",
+      "description": "Toont nu één van de pagina's die Home Assistant maakte (set_page) op de Pixelwall, in plaats van ze allemaal om de beurt. Zet de schakelaar Rotatie uit om hem in beeld te houden.",
+      "fields": {
+        "device_id": {
+          "name": "Scherm",
+          "description": "Op welke Pixelwall(s)."
+        },
+        "page": {
+          "name": "Pagina",
+          "description": "Naam van de pagina, zoals bij set_page."
+        },
+        "duration": {
+          "name": "Duur",
+          "description": "Seconden in beeld (standaard: zoals ingesteld bij de app Home Assistant). Staat de rotatie uit, dan blijft hij tot de rotatie weer loopt."
         }
       }
     }

@@ -121,3 +121,23 @@ set_values:
       example: '{"gft": "morgen", "papier": "vr 17 okt"}'
       selector:
         object:
+
+show_page:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: pixelwall
+          multiple: true
+    page:
+      required: true
+      example: energie
+      selector:
+        text:
+    duration:
+      selector:
+        number:
+          min: 10
+          max: 86400
+          unit_of_measurement: s

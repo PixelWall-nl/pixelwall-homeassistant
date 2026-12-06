@@ -17,6 +17,7 @@ Per scherm één apparaat met:
 | `light.<scherm>` | Aan/uit en helderheid. Geldt tot het helderheidsschema de volgende keer verandert. |
 | `select.<scherm>_app` | De app die nu in beeld is; kies er een om hem direct te tonen. |
 | `switch.<scherm>_<app>_in_rotatie` | Per app: in de rotatie of niet. Zet bijvoorbeeld Qmusic uit zolang de radio iets anders speelt. Firmware 0.13.0-beta.7+. |
+| `switch.<scherm>_rotatie` | De rotatie zelf. **Uit**: het scherm houdt vast wat het nu toont (zie [Eén app of pagina vasthouden](#één-app-of-pagina-vasthouden)). Firmware 0.13.19+. |
 | `update.<scherm>_firmware` | Geïnstalleerde en nieuwste firmware; **Installeren** werkt het scherm direct bij (dat doet het anders zelf binnen een paar minuten). Firmware 0.13.2+. |
 | `button.<scherm>_volgende_app` / `_vorige_app` | Door de apps bladeren (of een melding wegklikken). |
 | `button.<scherm>_helderheidsschema_volgen` | Terug naar het schema na een handmatige helderheid. |
@@ -96,6 +97,9 @@ data:
     gft: "{{ states('sensor.afval_gft') }}"
 ```
 
+Eén pagina direct tonen in plaats van alle pagina's om de beurt: **`pixelwall.show_page`**, zie
+[Eén app of pagina vasthouden](#één-app-of-pagina-vasthouden).
+
 Een pagina weghalen: **`pixelwall.delete_page`** met `page`. Per scherm passen 8 pagina's.
 Pagina's en lokale waarden hebben firmware 0.13.2 of nieuwer nodig.
 
@@ -131,6 +135,48 @@ door aan pixelwall.nl, dat het beeld tekent. pixelwall.nl haalt zelf niets op ui
 Passen lange titels en het hoesje samen niet in één bericht aan het scherm (1600 bytes), dan
 worden de teksten eerst ingekort. Past het hoesje dan nog niet, dan blijft het weg.
 
+## Eén app of pagina vasthouden
+
+Net als bij Awtrix kun je de rotatie uitzetten: de schakelaar **`switch.<scherm>_rotatie`**. Staat
+hij uit, dan blijft het scherm op de app (of pagina) die het op dat moment toont, tot je hem weer
+aanzet. Heeft die app zelf meerdere pagina's, dan wisselen die gewoon door. Meldingen en
+P2000-meldingen komen er nog wel tussen, en *Volgende app* / *Vorige app* of een app kiezen in
+`select.<scherm>_app` werken ook: het scherm blijft daarna op de nieuwe app staan.
+
+Met **`pixelwall.show_page`** zet je één van je eigen pagina's direct in beeld, in plaats van alle
+Home Assistant-pagina's om de beurt:
+
+```yaml
+action: pixelwall.show_page
+data:
+  device_id: 1234abcd…
+  page: energie                   # de naam van set_page
+  duration: 300                   # optioneel: seconden (10–86400), standaard de duur van de app
+```
+
+Zonder `duration` staat de pagina er zo lang als bij de app Home Assistant is ingesteld; daarna gaat
+de rotatie verder. Wil je hem houden, zet dan ook de rotatie uit:
+
+```yaml
+# Bij het koken: alleen de timerpagina, tot het eten op tafel staat.
+actions:
+  - action: pixelwall.show_page
+    data:
+      device_id: 1234abcd…
+      page: keuken
+  - action: switch.turn_off
+    target:
+      entity_id: switch.woonkamer_rotatie
+# … en later:
+  - action: switch.turn_on
+    target:
+      entity_id: switch.woonkamer_rotatie
+```
+
+Een pagina die (nog) niet met `set_page` is gemaakt, geeft een foutmelding. De rotatie uitzetten en
+`show_page` hebben firmware 0.13.19 of nieuwer nodig (het scherm werkt zichzelf bij); op
+pixelwall.nl zie je bij het scherm of de rotatie stilstaat, met een knop om hem te hervatten.
+
 ## Installatie
 
 1. Het scherm moet firmware **0.9.0** of nieuwer hebben (werkt zichzelf automatisch bij).
@@ -154,13 +200,14 @@ De integratie gebruikt de API op het scherm zelf; die kun je ook direct aanroepe
 |---|---|
 | `GET /api/info` | id, model, firmware, naam (zonder sleutel) |
 | `GET /api/info?nonce=<32 hex>` | idem, plus `proof` = HMAC-SHA256(sleutel, `"pixelwall-proof:" + nonce`) in hex (firmware 0.13.5+) |
-| `GET /api/state` | helderheid, aan/uit, huidige app, apps (met `enabled`), wifi |
+| `GET /api/state` | helderheid, aan/uit, huidige app, apps (met `enabled`), `rotation` (firmware 0.13.19+), wifi |
 | `POST /api/brightness?value=0..100[&minutes=N]` | helderheid |
 | `POST /api/power?state=on\|off\|toggle` | aan/uit |
 | `POST /api/auto` | terug naar het schema |
 | `POST /api/next`, `/api/previous` | volgende/vorige app |
-| `POST /api/show` `{"app": "weather"}` | app tonen |
+| `POST /api/show` `{"app": "weather"}` | app tonen; met `"page"` alleen die pagina, met `"seconds"` (10–86400) zo lang (firmware 0.13.19+) |
 | `POST /api/enable` `{"app": "weather", "enabled": false}` | app uit (of weer in) de rotatie |
+| `POST /api/rotation` `{"enabled": false}` | rotatie pauzeren (het scherm houdt vast wat het toont) of weer laten lopen (firmware 0.13.19+) |
 | `POST /api/update` | nu naar een firmware-update zoeken en installeren |
 | `POST /api/page` `{page, title, layout, items}` | pagina instellen (`{page, delete: true}` haalt hem weg); `layout: media` met `items: []` en `media: {state, title, artist, album, player, duration, position, cover}` (cover: base64-PNG van max. 64×64) |
 | `POST /api/values` `{page, values: {key: tekst}}` | waarden van een pagina, direct in beeld |

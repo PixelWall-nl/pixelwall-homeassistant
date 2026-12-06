@@ -35,6 +35,12 @@
         "state": {
           "off": "mdi:sync-off"
         }
+      },
+      "rotate": {
+        "default": "mdi:autorenew",
+        "state": {
+          "off": "mdi:pause-circle-outline"
+        }
       }
     }
   },
@@ -50,6 +56,9 @@
     },
     "set_values": {
       "service": "mdi:form-textbox"
+    },
+    "show_page": {
+      "service": "mdi:page-next"
     }
   }
 }

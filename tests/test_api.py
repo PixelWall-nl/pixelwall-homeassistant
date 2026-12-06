@@ -28,13 +28,17 @@ async def test_too_large_answers_are_refused(hass: HomeAssistant, aioclient_mock
 
 async def test_malformed_fields_are_dropped(hass: HomeAssistant, aioclient_mock) -> None:
     aioclient_mock.get(f"http://{HOST}/api/state", json={
-        "name": ["Woonkamer"], "brightness": "60", "rssi": True, "update_percent": 42, "updating": "yes", "power": "on",
+        "name": ["Woonkamer"], "brightness": "60", "rssi": True, "update_percent": 42, "updating": "yes", "power": "on", "rotation": "off",
         "apps": [{"key": "weather", "name": "Weer", "enabled": "no"}, {"name": "no key"}, {"key": 5}, "clock", {"key": "radio", "name": 7}],
     })
     assert await client(hass).state() == {
         "update_percent": 42, "power": "on",
         "apps": [{"key": "weather", "name": "Weer"}, {"key": "radio"}],
     }
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"http://{HOST}/api/state", json={"rotation": False})
+    assert await client(hass).state() == {"rotation": False}
 
     aioclient_mock.clear_requests()
     aioclient_mock.get(f"http://{HOST}/api/state", json={"apps": {"key": "weather"}})
